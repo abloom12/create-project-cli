@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fixture } from "./fixture.js";
@@ -116,32 +116,27 @@ test("a relative PATH still finds the same pnpm after changing to the Destinatio
   assert.ok(existsSync(join(cwd, "app/pnpm-lock.yaml")));
 });
 
+async function interruptTransfer(t, decision, collision = false) {
+  const { cwd, bin, starter, tmp, start } = fixture(t);
+  if (decision === "accepted") providePnpm(bin);
+  const app = join(cwd, "app");
+  mkdirSync(app);
+  for (let i = 0; i < 16; i++) writeFileSync(join(starter, `file-${i}`), "contents");
+  const { child, done } = start(["app"], {
+    preload: "./interrupt-transfer.js",
+    env: { COLLISION: collision ? "yes" : "no" },
+  });
+  if (decision === "accepted") child.stdin.end("y");
+  const result = await done;
+  assert.deepEqual(readdirSync(tmp), []);
+  return { ...result, app, starter };
+}
+
 for (const decision of ["accepted", "unavailable"]) {
   test(`Ctrl+C during transfer shows next steps without installing (pnpm ${decision})`, async (t) => {
-    const { cwd, bin, starter, tmp, start } = fixture(t);
-    if (decision === "accepted") providePnpm(bin);
-    const app = join(cwd, "app");
-    for (let i = 0; i < 300; i++) writeFileSync(join(starter, `file-${i}`), "contents");
-    const files = readdirSync(starter);
-    const { child, done } = start(["app"]);
-    if (decision === "accepted") child.stdin.end("y");
-
-    // Interrupt only once files start appearing in the Destination.
-    const copied = await t.waitFor(
-      () => {
-        const count = readdirSync(app).length;
-        assert.ok(count > 0);
-        return count;
-      },
-      { interval: 1, timeout: 5000 },
-    );
-    child.kill("SIGINT");
-    const { status, stdout, stderr } = await done;
-
-    assert.ok(copied < files.length);
+    const { status, stdout, stderr, app, starter } = await interruptTransfer(t, decision);
     assert.equal(status, 130, stderr);
-    assert.deepEqual(readdirSync(app), files);
-    assert.deepEqual(readdirSync(tmp), []);
+    assert.deepEqual(readdirSync(app), readdirSync(starter));
     assert.doesNotMatch(stderr, /cancel/i);
     assert.doesNotMatch(stdout, /Running pnpm|Retry dependency installation/);
     if (decision === "unavailable") assert.match(stdout, /npm install -g pnpm.*pnpm install/s);
@@ -151,21 +146,15 @@ for (const decision of ["accepted", "unavailable"]) {
 }
 
 test("Ctrl+C during transfer still reports a competing file and warns about the partial copy", async (t) => {
-  const { cwd, bin, starter, tmp, start } = fixture(t);
-  providePnpm(bin);
-  const app = join(cwd, "app");
-  for (let i = 0; i < 500; i++) writeFileSync(join(starter, `file-${i}`), "contents");
-  const { child, done } = start(["app"]);
-  child.stdin.end("y");
-  await t.waitFor(() => assert.ok(readdirSync(app).length), { interval: 1, timeout: 5000 });
-  writeFileSync(join(app, "package.json"), "mine", { flag: "wx" });
-  child.kill("SIGINT");
-  const { status, stdout, stderr } = await done;
+  const { status, stdout, stderr, app } = await interruptTransfer(t, "accepted", true);
   assert.equal(status, 1, stderr);
-  assert.match(stderr, /EEXIST.*package\.json/i);
+  const competing = readdirSync(app).find(
+    (file) => readFileSync(join(app, file), "utf8") === "mine",
+  );
+  assert.ok(competing, stderr);
+  assert.match(stderr, /EEXIST/i);
+  assert.ok(stderr.includes(competing));
   assert.match(stderr, /partial copy/i);
   assert.doesNotMatch(stderr, /cancel/i);
   assert.doesNotMatch(stdout, /Running pnpm|created in/);
-  assert.equal(readFileSync(join(app, "package.json"), "utf8"), "mine");
-  assert.deepEqual(readdirSync(tmp), []);
 });

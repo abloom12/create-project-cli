@@ -66,3 +66,13 @@ test("an alias of the current directory through a linked parent omits cd", async
   assert.ok(existsSync(join(cwd, "package.json")));
   assert.doesNotMatch(stdout, /\bcd /);
 });
+
+test("a different spelling of the current directory on case-insensitive filesystems omits cd", async (t) => {
+  const { root, cwd, run } = fixture(t);
+  const destination = join(root, "WORK");
+  if (!existsSync(destination)) return t.skip("Case-sensitive filesystem");
+  const { status, stdout, stderr } = await run(destination);
+  assert.equal(status, 0, stderr);
+  assert.ok(existsSync(join(cwd, "package.json")));
+  assert.doesNotMatch(stdout, /\bcd /);
+});

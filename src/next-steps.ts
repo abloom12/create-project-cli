@@ -1,7 +1,13 @@
-import { realpathSync } from "node:fs";
+import { statSync } from "node:fs";
 import { styleText } from "node:util";
 import type { Starter } from "./starters.js";
 import type { Outcome } from "./install.js";
+
+function isCurrentDirectory(destination: string) {
+  const current = statSync(".", { bigint: true });
+  const project = statSync(destination, { bigint: true });
+  return current.dev === project.dev && current.ino === project.ino;
+}
 
 function installationStep(outcome: Outcome) {
   switch (outcome) {
@@ -26,10 +32,9 @@ export function showNextSteps(destination: string, starter: Starter, outcome: Ou
   }
 
   const instructions = {
-    "change-directory":
-      realpathSync(destination) === realpathSync(process.cwd())
-        ? undefined
-        : "  cd '" + destination.replaceAll("'", "'\\''") + "'",
+    "change-directory": isCurrentDirectory(destination)
+      ? undefined
+      : "  cd '" + destination.replaceAll("'", "'\\''") + "'",
     install: installationStep(outcome),
     "connect-github": `If needed, create an empty GitHub repository and run git init locally.
 To add a missing remote, replace OWNER and REPO in the command below.

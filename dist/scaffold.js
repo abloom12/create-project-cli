@@ -3,6 +3,7 @@ import { downloadTemplate } from "giget";
 import { constants, copyFile, mkdir, mkdtemp, readdir, readlink, rm, symlink, } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
+import { errorMessage } from "./error-message.js";
 export async function scaffold(destination, starter, signal) {
     const temp = await mkdtemp(join(tmpdir(), "create-project-"));
     const dir = join(temp, "starter");
@@ -47,7 +48,7 @@ export async function scaffold(destination, starter, signal) {
             await transfer(dir, destination);
         }
         catch (error) {
-            const message = error instanceof Error ? error.message : String(error);
+            const message = errorMessage(error);
             throw new Error(`Transfer failed. A partial copy may remain in ${destination}. ${message}`, {
                 cause: error,
             });

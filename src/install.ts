@@ -4,6 +4,7 @@ import { once } from "node:events";
 import { accessSync, constants, statSync } from "node:fs";
 import { delimiter, resolve } from "node:path";
 import { withSignalHandlers } from "./signals.js";
+import { errorMessage } from "./error-message.js";
 
 type Decision = { kind: "accepted"; pnpm: string } | "declined" | "unavailable";
 export type Outcome =
@@ -55,7 +56,7 @@ export async function install(
       return "interrupted";
     return status === 0 ? "installed" : "failed";
   } catch (error) {
-    console.error(error instanceof Error ? error.message : String(error));
+    console.error(errorMessage(error));
     return "failed";
   }
 }

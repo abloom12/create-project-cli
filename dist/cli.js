@@ -2,6 +2,7 @@
 import { parseArgs, styleText } from "node:util";
 import pkg from "../package.json" with { type: "json" };
 import { createProject } from "./create-project.js";
+import { errorMessage } from "./error-message.js";
 try {
     const { values, positionals } = parseArgs({
         options: {
@@ -30,8 +31,7 @@ try {
     }
 }
 catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    console.error(styleText("red", "Error", { stream: process.stderr }), message);
+    console.error(styleText("red", "Error", { stream: process.stderr }), errorMessage(error));
     console.error("Run with --help for usage.");
     process.exitCode = 1;
 }

@@ -1,5 +1,10 @@
-import { realpathSync } from "node:fs";
+import { statSync } from "node:fs";
 import { styleText } from "node:util";
+function isCurrentDirectory(destination) {
+    const current = statSync(".", { bigint: true });
+    const project = statSync(destination, { bigint: true });
+    return current.dev === project.dev && current.ino === project.ino;
+}
 function installationStep(outcome) {
     switch (outcome) {
         case "installed":
@@ -21,7 +26,7 @@ export function showNextSteps(destination, starter, outcome) {
         process.exitCode = outcome === "failed" ? 1 : 130;
     }
     const instructions = {
-        "change-directory": realpathSync(destination) === realpathSync(process.cwd())
+        "change-directory": isCurrentDirectory(destination)
             ? undefined
             : "  cd '" + destination.replaceAll("'", "'\\''") + "'",
         install: installationStep(outcome),

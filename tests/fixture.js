@@ -23,7 +23,7 @@ export function fixture(t, { multipleStarters = false } = {}) {
   const requests = join(root, "requests");
   writeFileSync(join(starter, "package.json"), '{"name":"original"}');
 
-  function start(args = [], { env } = {}) {
+  function start(args = [], { env, preload } = {}) {
     execFileSync("tar", ["-czf", "starter.tar.gz", "starter"], {
       cwd: root,
       env: { ...process.env, COPYFILE_DISABLE: "1" },
@@ -35,6 +35,7 @@ export function fixture(t, { multipleStarters = false } = {}) {
         new URL("./github.js", import.meta.url).href,
         "--import",
         new URL("./registry.js", import.meta.url).href,
+        ...(preload ? ["--import", new URL(preload, import.meta.url).href] : []),
         entry,
         ...args,
       ],
