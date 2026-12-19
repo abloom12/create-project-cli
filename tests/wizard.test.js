@@ -4,6 +4,7 @@ import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { fixture } from "./fixture.js";
 import { multipleStarters } from "./multiple-starters.js";
+import { providePnpm } from "./pnpm.js";
 
 test("Enter accepts my-app as the default Destination and the sole Starter is automatic", async (t) => {
   const { cwd, start } = fixture(t);
@@ -87,4 +88,47 @@ test("a nonempty Destination entered at the prompt is protected before download"
   assert.equal(existsSync(requests), false);
   assert.deepEqual(readdirSync(cwd), [".env"]);
   assert.equal(readFileSync(join(cwd, ".env"), "utf8"), "keep");
+});
+
+async function answerWizard(t, installationAnswer) {
+  const { root, cwd, bin, start, requests, tmp } = fixture(t);
+  providePnpm(bin);
+  const { child, done } = start([], { cli: multipleStarters(root) });
+  const prompts = [
+    { question: /Destination directory/i, keys: "app\r" },
+    { question: /Choose a starter/i, keys: "\x1b[B\r" },
+    { question: /Install dependencies.*\?/i, keys: installationAnswer },
+  ];
+
+  let output = "";
+  for await (const chunk of child.stdout) {
+    output += chunk;
+    if (!prompts[0]?.question.test(output)) continue;
+    assert.equal(existsSync(requests), false);
+    assert.deepEqual(readdirSync(cwd), []);
+    assert.deepEqual(readdirSync(tmp), []);
+    child.stdin.write(prompts.shift().keys);
+    if (!prompts.length) child.stdin.end();
+    output = "";
+  }
+  assert.equal(prompts.length, 0, "Expected all three questions in order");
+  return { cwd, requests, ...(await done) };
+}
+
+test("the wizard installs the selected Starter after the final answer", async (t) => {
+  const { cwd, requests, status, stderr } = await answerWizard(t, "\r");
+  assert.equal(status, 0, stderr);
+  assert.equal(
+    readFileSync(requests, "utf8").trim(),
+    "https://codeload.github.com/example/minimal/tar.gz/HEAD",
+  );
+  assert.ok(existsSync(join(cwd, "app/pnpm-lock.yaml")));
+});
+
+test("cancelling installation after choosing a Starter leaves the Destination untouched", async (t) => {
+  const { cwd, requests, status, stderr } = await answerWizard(t, "\x03");
+  assert.equal(status, 130, stderr);
+  assert.match(stderr, /cancel/i);
+  assert.equal(existsSync(requests), false);
+  assert.deepEqual(readdirSync(cwd), []);
 });
