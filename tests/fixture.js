@@ -8,7 +8,7 @@ import pkg from "../package.json" with { type: "json" };
 
 const entry = fileURLToPath(new URL("../" + pkg.bin["create-project-cli"], import.meta.url));
 
-export function fixture(t) {
+export function fixture(t, { multipleStarters = false } = {}) {
   const root = mkdtempSync(join(tmpdir(), "create-project-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   function directory(name) {
@@ -23,14 +23,21 @@ export function fixture(t) {
   const requests = join(root, "requests");
   writeFileSync(join(starter, "package.json"), '{"name":"original"}');
 
-  function start(args = [], { env, cli = entry } = {}) {
+  function start(args = [], { env } = {}) {
     execFileSync("tar", ["-czf", "starter.tar.gz", "starter"], {
       cwd: root,
       env: { ...process.env, COPYFILE_DISABLE: "1" },
     });
     const child = spawn(
       process.execPath,
-      ["--import", new URL("./github.js", import.meta.url).href, cli, ...args],
+      [
+        "--import",
+        new URL("./github.js", import.meta.url).href,
+        "--import",
+        new URL("./registry.js", import.meta.url).href,
+        entry,
+        ...args,
+      ],
       {
         cwd,
         timeout: 10000,
@@ -42,6 +49,7 @@ export function fixture(t) {
           PATH: bin,
           DOWNLOAD: "",
           FIXTURE: root,
+          MULTIPLE_STARTERS: multipleStarters ? "yes" : "no",
           ...env,
         },
       },

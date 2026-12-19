@@ -12,6 +12,7 @@ import {
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fixture } from "./fixture.js";
+import { providePnpm } from "./pnpm.js";
 
 test("scaffolds the default branch into a new nested Destination without renaming the package", async (t) => {
   const { cwd, requests, tmp, run } = fixture(t);
@@ -125,3 +126,29 @@ test("cancelling a partial download cleans temporary files and leaves an empty D
   assert.equal(retry.status, 0, retry.stderr);
   assert.ok(existsSync(join(cwd, "package.json")));
 });
+
+for (const kind of ["relative symlink", "deeply nested file"]) {
+  test(`an unextracted ${kind} stops Scaffolding before transfer or installation`, async (t) => {
+    const { cwd, starter, tmp, bin, start } = fixture(t);
+    if (kind === "relative symlink") {
+      mkdirSync(join(starter, "docs"));
+      symlinkSync("docs/../package.json", join(starter, "manifest"));
+    } else {
+      // The file fits in the Destination but exceeds PATH_MAX in temporary storage.
+      const limit = process.platform === "darwin" ? 1024 : 4096;
+      const length = limit - Buffer.byteLength(join(cwd, "app", "manifest")) - 12;
+      const directory = join(starter, ("x".repeat(99) + "/").repeat(Math.floor(length / 100) - 1));
+      mkdirSync(directory, { recursive: true });
+      writeFileSync(join(directory, "manifest" + "x".repeat(100 + (length % 100))), "contents");
+    }
+    providePnpm(bin);
+    const { child, done } = start(["app"]);
+    child.stdin.end("y");
+    const { status, stdout, stderr } = await done;
+    assert.equal(status, 1, stderr);
+    assert.match(stderr, /extract.*manifest/i);
+    assert.doesNotMatch(stdout, /Running pnpm|created in/);
+    assert.deepEqual(readdirSync(cwd), []);
+    assert.deepEqual(readdirSync(tmp), []);
+  });
+}

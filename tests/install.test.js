@@ -78,7 +78,7 @@ for (const result of ["interrupted", "interrupt-cli"])
     const { status, stdout, stderr } = await done;
     assert.equal(status, 130, stderr);
     assert.match(stdout, /created[\s\S]*installation interrupted[\s\S]*pnpm install/i);
-    assert.equal(existsSync(join(cwd, "app/pnpm-lock.yaml")), false);
+    assert.match(stdout, /pnpm received SIGINT/);
     checkProject(cwd);
   });
 
@@ -149,3 +149,23 @@ for (const decision of ["accepted", "unavailable"]) {
     assert.match(stdout, /created.*cd .*app.*pnpm install.*setup-matt-pocock-skills/is);
   });
 }
+
+test("Ctrl+C during transfer still reports a competing file and warns about the partial copy", async (t) => {
+  const { cwd, bin, starter, tmp, start } = fixture(t);
+  providePnpm(bin);
+  const app = join(cwd, "app");
+  for (let i = 0; i < 500; i++) writeFileSync(join(starter, `file-${i}`), "contents");
+  const { child, done } = start(["app"]);
+  child.stdin.end("y");
+  await t.waitFor(() => assert.ok(readdirSync(app).length), { interval: 1, timeout: 5000 });
+  writeFileSync(join(app, "package.json"), "mine", { flag: "wx" });
+  child.kill("SIGINT");
+  const { status, stdout, stderr } = await done;
+  assert.equal(status, 1, stderr);
+  assert.match(stderr, /EEXIST.*package\.json/i);
+  assert.match(stderr, /partial copy/i);
+  assert.doesNotMatch(stderr, /cancel/i);
+  assert.doesNotMatch(stdout, /Running pnpm|created in/);
+  assert.equal(readFileSync(join(app, "package.json"), "utf8"), "mine");
+  assert.deepEqual(readdirSync(tmp), []);
+});

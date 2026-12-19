@@ -86,6 +86,10 @@ The CLI leaves Git operations and Agent setup to you.
   you see anything besides the allowed `.git` directory.
 - **Download failed or cancelled.** The CLI cleans up temporary files. Check
   connectivity to `codeload.github.com` and retry with the same Destination.
+- **Starter extraction failed.** The CLI stops before transfer if an entry is
+  missing. Check the reported path for a long filename or an unsupported
+  symbolic link. Retry after correcting the Starter or shortening the path
+  to temporary storage.
 - **Ctrl+C during transfer.** The CLI finishes copying and skips installation.
   If it reports the project was created, follow the printed next steps.
 - **Transfer failed.** Check permissions, free space and any files created

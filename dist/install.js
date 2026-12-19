@@ -3,6 +3,7 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { accessSync, constants, statSync } from "node:fs";
 import { delimiter, resolve } from "node:path";
+import { withSignalHandlers } from "./signals.js";
 export async function chooseInstallation() {
     const pnpm = process.env.PATH?.split(delimiter)
         .map((directory) => resolve(directory, "pnpm"))
@@ -25,18 +26,18 @@ export async function chooseInstallation() {
         return undefined;
     return answer ? { kind: "accepted", pnpm } : "declined";
 }
-export async function install(destination, decision) {
+export async function install(destination, decision, signal) {
     if (typeof decision === "string")
         return decision;
+    if (signal.aborted)
+        return "deferred";
     const child = spawn(decision.pnpm, ["install"], { cwd: destination, stdio: "inherit" });
     const interrupt = (signal) => child.kill(signal);
-    process.on("SIGINT", interrupt);
-    process.on("SIGTERM", interrupt);
     try {
-        const [status, signal] = await once(child, "close");
+        const [status, exitSignal] = await withSignalHandlers(interrupt, () => once(child, "close"));
         if (child.killed ||
-            signal === "SIGINT" ||
-            signal === "SIGTERM" ||
+            exitSignal === "SIGINT" ||
+            exitSignal === "SIGTERM" ||
             status === 130 ||
             status === 143)
             return "interrupted";
@@ -45,9 +46,5 @@ export async function install(destination, decision) {
     catch (error) {
         console.error(error instanceof Error ? error.message : String(error));
         return "failed";
-    }
-    finally {
-        process.off("SIGINT", interrupt);
-        process.off("SIGTERM", interrupt);
     }
 }

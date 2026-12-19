@@ -1,10 +1,16 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fixture } from "./fixture.js";
-import { multipleStarters } from "./multiple-starters.js";
 import { providePnpm } from "./pnpm.js";
 
 test("the cd command works for a nested Destination before deferred installation", async (t) => {
@@ -43,11 +49,20 @@ test("after installing in dot, hand off GitHub and Agent setup without changing 
 });
 
 test("the selected Starter can omit GitHub and Agent setup from its next steps", async (t) => {
-  const { root, start } = fixture(t);
-  const { child, done } = start(["app"], { cli: multipleStarters(root) });
+  const { start } = fixture(t, { multipleStarters: true });
+  const { child, done } = start(["app"]);
   child.stdin.end("\x1b[B\r");
   const { status, stdout, stderr } = await done;
   assert.equal(status, 0, stderr);
   assert.match(stdout, /Minimal JS.*cd .*pnpm install/s);
   assert.doesNotMatch(stdout, /GitHub|setup-matt-pocock-skills/);
+});
+
+test("an alias of the current directory through a linked parent omits cd", async (t) => {
+  const { root, cwd, run } = fixture(t);
+  symlinkSync(root, join(root, "alias"));
+  const { status, stdout, stderr } = await run(join(root, "alias/work"));
+  assert.equal(status, 0, stderr);
+  assert.ok(existsSync(join(cwd, "package.json")));
+  assert.doesNotMatch(stdout, /\bcd /);
 });

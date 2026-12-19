@@ -3,7 +3,6 @@ import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { fixture } from "./fixture.js";
-import { multipleStarters } from "./multiple-starters.js";
 import { providePnpm } from "./pnpm.js";
 
 test("Enter accepts my-app as the default Destination and the sole Starter is automatic", async (t) => {
@@ -39,8 +38,8 @@ test("an explicit empty argument cannot accidentally scaffold into the current d
 });
 
 test("a Destination argument goes straight to Starter selection and Down chooses the second Starter", async (t) => {
-  const { root, cwd, start, requests } = fixture(t);
-  const { child, done } = start(["app"], { cli: multipleStarters(root) });
+  const { cwd, start, requests } = fixture(t, { multipleStarters: true });
+  const { child, done } = start(["app"]);
   child.stdin.end("\x1b[B\r");
   const { status, stdout, stderr } = await done;
   assert.equal(status, 0, stderr);
@@ -56,8 +55,8 @@ test("a Destination argument goes straight to Starter selection and Down chooses
 });
 
 test("cancelling Starter selection exits before download or writes", async (t) => {
-  const { root, cwd, start, requests } = fixture(t);
-  const { child, done } = start(["app"], { cli: multipleStarters(root) });
+  const { cwd, start, requests } = fixture(t, { multipleStarters: true });
+  const { child, done } = start(["app"]);
   child.stdin.end("\x03");
   const { status, stderr } = await done;
   assert.equal(status, 130, stderr);
@@ -91,9 +90,9 @@ test("a nonempty Destination entered at the prompt is protected before download"
 });
 
 async function answerWizard(t, installationAnswer) {
-  const { root, cwd, bin, start, requests, tmp } = fixture(t);
+  const { cwd, bin, start, requests, tmp } = fixture(t, { multipleStarters: true });
   providePnpm(bin);
-  const { child, done } = start([], { cli: multipleStarters(root) });
+  const { child, done } = start();
   const prompts = [
     { question: /Destination directory/i, keys: "app\r" },
     { question: /Choose a starter/i, keys: "\x1b[B\r" },

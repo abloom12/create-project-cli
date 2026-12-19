@@ -1,3 +1,4 @@
+import { realpathSync } from "node:fs";
 import { styleText } from "node:util";
 import type { Starter } from "./starters.js";
 import type { Outcome } from "./install.js";
@@ -26,7 +27,7 @@ export function showNextSteps(destination: string, starter: Starter, outcome: Ou
 
   const instructions = {
     "change-directory":
-      destination === process.cwd()
+      realpathSync(destination) === realpathSync(process.cwd())
         ? undefined
         : "  cd '" + destination.replaceAll("'", "'\\''") + "'",
     install: installationStep(outcome),

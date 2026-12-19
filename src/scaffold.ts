@@ -11,7 +11,7 @@ import {
   symlink,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import type { Starter } from "./starters.js";
 
 export async function scaffold(destination: string, starter: Starter, signal: AbortSignal) {
@@ -21,10 +21,15 @@ export async function scaffold(destination: string, starter: Starter, signal: Ab
   try {
     // A shared giget cache can fall back to an old archive if the download fails.
     process.env.XDG_CACHE_HOME = temp;
+    const expected = new Set<string>();
     await downloadTemplate("starter:" + starter.repository, {
       dir,
-      ignore: (path) =>
-        path === ".git" || path.startsWith(".git/") || starter.exclusions.includes(path),
+      ignore: (path) => {
+        if (path === ".git" || path.startsWith(".git/") || starter.exclusions.includes(path))
+          return true;
+        expected.add(path.replace(/\/$/, ""));
+        return false;
+      },
       providers: {
         starter: (repository) => ({
           name: repository,
@@ -39,10 +44,23 @@ export async function scaffold(destination: string, starter: Starter, signal: Ab
         }),
       },
     });
+    // giget can silently skip entries. Walk the extracted tree without following links
+    // or using paths supplied by the archive for filesystem access.
+    for (const entry of await readdir(dir, { recursive: true, withFileTypes: true })) {
+      expected.delete(relative(dir, join(entry.parentPath, entry.name)));
+    }
+    for (const missing of expected) throw new Error(`Could not extract Starter entry: ${missing}`);
     signal.throwIfAborted();
     await mkdir(destination, { recursive: true });
     checkDestination(destination);
-    await transfer(dir, destination);
+    try {
+      await transfer(dir, destination);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      throw new Error(`Transfer failed. A partial copy may remain in ${destination}. ${message}`, {
+        cause: error,
+      });
+    }
   } finally {
     if (cache === undefined) delete process.env.XDG_CACHE_HOME;
     else process.env.XDG_CACHE_HOME = cache;

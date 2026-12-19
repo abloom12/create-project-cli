@@ -1,3 +1,4 @@
+import { realpathSync } from "node:fs";
 import { styleText } from "node:util";
 function installationStep(outcome) {
     switch (outcome) {
@@ -20,7 +21,7 @@ export function showNextSteps(destination, starter, outcome) {
         process.exitCode = outcome === "failed" ? 1 : 130;
     }
     const instructions = {
-        "change-directory": destination === process.cwd()
+        "change-directory": realpathSync(destination) === realpathSync(process.cwd())
             ? undefined
             : "  cd '" + destination.replaceAll("'", "'\\''") + "'",
         install: installationStep(outcome),

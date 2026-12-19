@@ -1,6 +1,7 @@
 import { chooseProject, withProgress } from "./wizard.js";
 import { checkDestination, scaffold } from "./scaffold.js";
 import { chooseInstallation, install } from "./install.js";
+import { withSignalHandlers } from "./signals.js";
 import { showNextSteps } from "./next-steps.js";
 
 function cancel() {
@@ -17,24 +18,18 @@ export async function createProject(argument?: string) {
   if (!decision) return cancel();
 
   const controller = new AbortController();
-  const abort = () => controller.abort();
-  process.on("SIGINT", abort);
-  process.on("SIGTERM", abort);
+  const { signal } = controller;
   try {
-    await withProgress(starter.name, () => scaffold(destination, starter, controller.signal));
+    await withSignalHandlers(
+      () => controller.abort(),
+      () => withProgress(starter.name, () => scaffold(destination, starter, signal)),
+    );
   } catch (error) {
-    if (controller.signal.aborted) return cancel();
+    if (signal.aborted && error instanceof Error && error.name === "AbortError") return cancel();
     throw error;
-  } finally {
-    process.off("SIGINT", abort);
-    process.off("SIGTERM", abort);
-  }
-  if (controller.signal.aborted) {
-    process.exitCode = 130;
-    const outcome = typeof decision === "string" ? decision : "deferred";
-    return showNextSteps(destination, starter, outcome);
   }
 
-  const outcome = await install(destination, decision);
+  if (signal.aborted) process.exitCode = 130;
+  const outcome = await install(destination, decision, signal);
   showNextSteps(destination, starter, outcome);
 }
