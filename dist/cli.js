@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { parseArgs, styleText } from "node:util";
 import pkg from "../package.json" with { type: "json" };
+import { createProject } from "./create-project.js";
 try {
     const { values, positionals } = parseArgs({
         options: {
@@ -23,6 +24,9 @@ try {
     }
     else if (values.version) {
         console.log(pkg.version);
+    }
+    else {
+        await createProject(positionals[0]);
     }
 }
 catch (error) {
