@@ -1,12 +1,38 @@
+import { styleText } from "node:util";
+function installationStep(outcome) {
+    switch (outcome) {
+        case "installed":
+            return;
+        case "unavailable":
+            return "pnpm was not found. Install it first, then install dependencies.\n  npm install -g pnpm\n  pnpm install";
+        case "declined":
+            return "Install dependencies when ready.\n  pnpm install";
+        case "failed":
+        case "interrupted":
+            return "Retry dependency installation.\n  pnpm install";
+    }
+}
 export function showNextSteps(destination, starter, outcome) {
     console.log(`${starter.name} created in ${destination}.`);
     if (outcome === "failed" || outcome === "interrupted") {
-        console.log(`Dependency installation ${outcome}. Retry with pnpm install in the project.`);
+        console.log(styleText("yellow", `Dependency installation ${outcome}.`));
         process.exitCode = outcome === "failed" ? 1 : 130;
     }
-    if (outcome === "declined")
-        console.log("Run pnpm install in the project when ready.");
-    if (outcome === "unavailable") {
-        console.log("pnpm was not found. Install it with npm install -g pnpm, then run pnpm install in the project.");
+    const instructions = {
+        "change-directory": destination === process.cwd()
+            ? undefined
+            : "  cd '" + destination.replaceAll("'", "'\\''") + "'",
+        install: installationStep(outcome),
+        "connect-github": `If needed, create an empty GitHub repository and run git init locally.
+To add a missing remote, replace OWNER and REPO in the command below.
+  git remote add origin https://github.com/OWNER/REPO.git`,
+        "agent-setup": `In your coding agent, run setup-matt-pocock-skills.
+Choose GitHub Issues for this repository to create
+docs/agents/issue-tracker.md.`,
+    };
+    const steps = starter.nextSteps.map((step) => instructions[step]).filter(Boolean);
+    if (steps.length) {
+        console.log("\n" + styleText(["bold", "cyan"], "Next steps"));
+        console.log(steps.join("\n\n"));
     }
 }
