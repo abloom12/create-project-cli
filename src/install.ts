@@ -1,5 +1,5 @@
 import { confirm, isCancel } from "@clack/prompts";
-import { spawn } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import { once } from "node:events";
 import { accessSync, constants, statSync } from "node:fs";
 import { delimiter, resolve } from "node:path";
@@ -42,19 +42,22 @@ export async function install(
 ): Promise<Outcome> {
   if (typeof decision === "string") return decision;
   if (signal.aborted) return "deferred";
-  const child = spawn(decision.pnpm, ["install"], { cwd: destination, stdio: "inherit" });
-  const interrupt = (signal: NodeJS.Signals) => child.kill(signal);
+  let child: ChildProcess | undefined;
+  const interrupt = (signal: NodeJS.Signals) => child?.kill(signal);
   try {
-    const [status, exitSignal] = await withSignalHandlers(interrupt, () => once(child, "close"));
-    if (
-      child.killed ||
-      exitSignal === "SIGINT" ||
-      exitSignal === "SIGTERM" ||
-      status === 130 ||
-      status === 143
-    )
-      return "interrupted";
-    return status === 0 ? "installed" : "failed";
+    return await withSignalHandlers(interrupt, async () => {
+      child = spawn(decision.pnpm, ["install"], { cwd: destination, stdio: "inherit" });
+      const [status, exitSignal] = await once(child, "close");
+      if (
+        child.killed ||
+        exitSignal === "SIGINT" ||
+        exitSignal === "SIGTERM" ||
+        status === 130 ||
+        status === 143
+      )
+        return "interrupted";
+      return status === 0 ? "installed" : "failed";
+    });
   } catch (error) {
     console.error(errorMessage(error));
     return "failed";

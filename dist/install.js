@@ -32,17 +32,20 @@ export async function install(destination, decision, signal) {
         return decision;
     if (signal.aborted)
         return "deferred";
-    const child = spawn(decision.pnpm, ["install"], { cwd: destination, stdio: "inherit" });
-    const interrupt = (signal) => child.kill(signal);
+    let child;
+    const interrupt = (signal) => child?.kill(signal);
     try {
-        const [status, exitSignal] = await withSignalHandlers(interrupt, () => once(child, "close"));
-        if (child.killed ||
-            exitSignal === "SIGINT" ||
-            exitSignal === "SIGTERM" ||
-            status === 130 ||
-            status === 143)
-            return "interrupted";
-        return status === 0 ? "installed" : "failed";
+        return await withSignalHandlers(interrupt, async () => {
+            child = spawn(decision.pnpm, ["install"], { cwd: destination, stdio: "inherit" });
+            const [status, exitSignal] = await once(child, "close");
+            if (child.killed ||
+                exitSignal === "SIGINT" ||
+                exitSignal === "SIGTERM" ||
+                status === 130 ||
+                status === 143)
+                return "interrupted";
+            return status === 0 ? "installed" : "failed";
+        });
     }
     catch (error) {
         console.error(errorMessage(error));
