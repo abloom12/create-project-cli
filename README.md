@@ -67,7 +67,12 @@ a subdirectory or chose another path. If you skipped installation, run
    git remote add origin https://github.com/OWNER/REPO.git
    ```
 
-2. Open the project in your coding agent and ask it to run
+2. For this optional setup, install the [GitHub CLI](https://cli.github.com/)
+   and run `gh auth login` if you haven't signed in. From the Destination, run
+   `gh repo view` and confirm it shows your new repository. If it shows another
+   repository, check `git remote -v` and correct the remote before continuing.
+
+3. Open the project in your coding agent and ask it to run
    `setup-matt-pocock-skills`. Choose GitHub Issues for the new repository.
    Check that `docs/agents/issue-tracker.md` now points there before filing issues.
 
@@ -81,7 +86,9 @@ The CLI leaves Git operations and Agent setup to you.
   you see anything besides the allowed `.git` directory.
 - **Download failed or cancelled.** The CLI cleans up temporary files. Check
   connectivity to `codeload.github.com` and retry with the same Destination.
-- **Transfer stopped.** Check permissions, free space and any files created
+- **Ctrl+C during transfer.** The CLI finishes copying and skips installation.
+  If it reports the project was created, follow the printed next steps.
+- **Transfer failed.** Check permissions, free space and any files created
   during transfer. A partial copy may remain. Keep existing work safe by
   retrying in a new directory.
 - **Installation failed or was interrupted.** The project is already created.

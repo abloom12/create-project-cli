@@ -115,3 +115,37 @@ test("a relative PATH still finds the same pnpm after changing to the Destinatio
   assert.equal(status, 0, stderr);
   assert.ok(existsSync(join(cwd, "app/pnpm-lock.yaml")));
 });
+
+for (const decision of ["accepted", "unavailable"]) {
+  test(`Ctrl+C during transfer shows next steps without installing (pnpm ${decision})`, async (t) => {
+    const { cwd, bin, starter, tmp, start } = fixture(t);
+    if (decision === "accepted") providePnpm(bin);
+    const app = join(cwd, "app");
+    for (let i = 0; i < 300; i++) writeFileSync(join(starter, `file-${i}`), "contents");
+    const files = readdirSync(starter);
+    const { child, done } = start(["app"]);
+    if (decision === "accepted") child.stdin.end("y");
+
+    // Interrupt only once files start appearing in the Destination.
+    const copied = await t.waitFor(
+      () => {
+        const count = readdirSync(app).length;
+        assert.ok(count > 0);
+        return count;
+      },
+      { interval: 1, timeout: 5000 },
+    );
+    child.kill("SIGINT");
+    const { status, stdout, stderr } = await done;
+
+    assert.ok(copied < files.length);
+    assert.equal(status, 130, stderr);
+    assert.deepEqual(readdirSync(app), files);
+    assert.deepEqual(readdirSync(tmp), []);
+    assert.doesNotMatch(stderr, /cancel/i);
+    assert.doesNotMatch(stdout, /Running pnpm|Retry dependency installation/);
+    if (decision === "unavailable") assert.match(stdout, /npm install -g pnpm.*pnpm install/s);
+    else assert.doesNotMatch(stdout, /npm install -g/);
+    assert.match(stdout, /created.*cd .*app.*pnpm install.*setup-matt-pocock-skills/is);
+  });
+}

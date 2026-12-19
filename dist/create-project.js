@@ -23,15 +23,19 @@ export async function createProject(argument) {
         await withProgress(starter.name, () => scaffold(destination, starter, controller.signal));
     }
     catch (error) {
-        if (!controller.signal.aborted)
-            throw error;
+        if (controller.signal.aborted)
+            return cancel();
+        throw error;
     }
     finally {
         process.off("SIGINT", abort);
         process.off("SIGTERM", abort);
     }
-    if (controller.signal.aborted)
-        return cancel();
+    if (controller.signal.aborted) {
+        process.exitCode = 130;
+        const outcome = typeof decision === "string" ? decision : "deferred";
+        return showNextSteps(destination, starter, outcome);
+    }
     const outcome = await install(destination, decision);
     showNextSteps(destination, starter, outcome);
 }

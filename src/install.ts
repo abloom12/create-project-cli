@@ -5,7 +5,13 @@ import { accessSync, constants, statSync } from "node:fs";
 import { delimiter, resolve } from "node:path";
 
 type Decision = { kind: "accepted"; pnpm: string } | "declined" | "unavailable";
-export type Outcome = "installed" | "declined" | "unavailable" | "failed" | "interrupted";
+export type Outcome =
+  | "installed"
+  | "deferred"
+  | "declined"
+  | "unavailable"
+  | "failed"
+  | "interrupted";
 
 export async function chooseInstallation(): Promise<Decision | undefined> {
   const pnpm = process.env.PATH?.split(delimiter)

@@ -5,6 +5,7 @@ function installationStep(outcome) {
             return;
         case "unavailable":
             return "pnpm was not found. Install it first, then install dependencies.\n  npm install -g pnpm\n  pnpm install";
+        case "deferred":
         case "declined":
             return "Install dependencies when ready.\n  pnpm install";
         case "failed":
